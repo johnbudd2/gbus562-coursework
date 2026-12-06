@@ -122,17 +122,24 @@ def system_prompt() -> str:
             + (PROMPTS / "query_standards.md").read_text(encoding="utf-8"))
 
 
-def run_agent(client, model: str, case_text: str, usage: dict) -> tuple[str, set[str]]:
-    """Run the tool loop. Returns (final text, codes looked up with lookup_code)."""
+def run_agent(client, model: str, case_text: str, usage: dict,
+              cache: bool = True) -> tuple[str, set[str]]:
+    """Run the tool loop. Returns (final text, codes looked up with lookup_code).
+    cache=False turns prompt caching off (week-07 model comparison), so every input
+    token is billed at the base price and input_tokens is the whole prompt."""
     messages = [{"role": "user", "content": f"<case>\n{case_text}\n</case>\n\nReview this case."}]
     calls, looked_up = 0, set()
     while True:
+        extra = {"cache_control": {"type": "ephemeral"}} if cache else {}  # system prompt and history repeat each turn
+        call_start = time.perf_counter()
         response = client.messages.create(
             model=model, max_tokens=16000, system=system_prompt(), tools=TOOLS,
             messages=messages, thinking={"type": "adaptive"},
-            cache_control={"type": "ephemeral"},  # the system prompt and history repeat each turn
             tool_choice={"type": "none"} if calls >= MAX_TOOL_CALLS else {"type": "auto"},
+            **extra,
         )
+        usage["api_seconds"] = usage.get("api_seconds", 0.0) + time.perf_counter() - call_start
+        usage["calls"] = usage.get("calls", 0) + 1
         u = response.usage
         usage["input_tokens"] += (u.input_tokens + (u.cache_creation_input_tokens or 0)
                                   + (u.cache_read_input_tokens or 0))
@@ -229,22 +236,25 @@ def write_log(model: str, case_text: str, output: str, usage: dict, seconds: flo
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def review(case_path: Path, model: str = DEFAULT_MODEL, stats: dict | None = None) -> str:
+def review(case_path: Path, model: str = DEFAULT_MODEL, stats: dict | None = None,
+           cache: bool = True) -> str:
     """Handle one request for a case file (command line, eval.py, app.py's case picker)."""
-    return review_text(case_path.read_text(encoding="utf-8"), model, stats)
+    return review_text(case_path.read_text(encoding="utf-8"), model, stats, cache)
 
 
-def review_text(case_text: str, model: str = DEFAULT_MODEL, stats: dict | None = None) -> str:
+def review_text(case_text: str, model: str = DEFAULT_MODEL, stats: dict | None = None,
+                cache: bool = True) -> str:
     """Handle one request: run the agent, check its answer, log, and return the output text.
     If `stats` is given, it is filled with input_tokens, output_tokens, seconds, and
-    looked_up (codes passed to lookup_code), e.g. for eval.py."""
+    looked_up (codes passed to lookup_code), e.g. for eval.py, plus api_seconds (time
+    spent in Claude calls) and calls. cache=False turns prompt caching off."""
     usage = {"input_tokens": 0, "output_tokens": 0}
     looked_up: set[str] = set()
     start = time.perf_counter()
     output = ""
     try:
         client = anthropic.Anthropic(api_key=load_api_key())
-        text, looked_up = run_agent(client, model, case_text, usage)
+        text, looked_up = run_agent(client, model, case_text, usage, cache)
         text, withheld = apply_guardrail(text, case_text)  # output guardrail, before anyone sees it
         warnings = check_output(text, case_text, looked_up)
         output = text + ("\n\n## Automated checks\n" + "\n".join(f"- WARNING: {w}" for w in warnings)
