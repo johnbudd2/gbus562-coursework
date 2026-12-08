@@ -24,17 +24,17 @@ Human oversight: Draft-only — a physician query is a compliance-sensitive mess
 
 Who uses it: CDI specialists at acute-care hospitals who review inpatient charts for undocumented CC/MCC conditions and write physician queries, and the CDI manager who checks those queries for compliance.
 
-Problem: Reviewing a chart by hand takes a specialist about [FILL: minutes per chart] minutes, results vary from one specialist to the next, and a poorly worded query that suggests the answer creates compliance risk for the hospital.
+Problem: Reviewing a chart by hand takes a specialist about 20 minutes, so a full-time specialist gets through only about 20 to 25 charts a day; results vary from one specialist to the next, and a poorly worded query that suggests the answer creates compliance risk for the hospital.
 
 Model: claude-sonnet-5
 
 Prices used: $2.00 per million input tokens and $10.00 per million output tokens (Anthropic list price for claude-sonnet-5)
 
-Cost per run: $0.0557 (from cost.py: average of 44 logged claude-sonnet-5 runs, 17,219 input and 2,122 output tokens)
+Cost per run: $0.0700 (from cost.py: average of all 68 logged claude-sonnet-5 runs, 21,627 input and 2,670 output tokens)
 
-Monthly volume: 1,000 chart reviews per month [FILL: replace with your hospital's expected CDI review volume, then rerun cost.py with that --volume]
+Monthly volume: 1000
 
-Monthly cost: $55.65 (from cost.py at 1,000 runs per month)
+Monthly cost: $70.00 ($0.0700 per run × 1,000 runs per month)
 
 ## Example Run
 
@@ -54,4 +54,8 @@ How I fixed it: I added one rule to the system prompt saying a query's indicator
 
 Fixed run: 2026-11-26T18:03:48+00:00 (runs/log.jsonl line 34, same input; the indicators now list only measurements and treatments)
 
-[FILL: one or two sentences in your own words on what this taught you, e.g. why a correct finding can still produce a non-compliant query]
+This failure taught me that a finding can be clinically correct and the query can still be non-compliant: the problem wasn't what the model found, it was which evidence it chose to show the physician. That's why I check outputs against the compliance rules a CDI manager would use, not just against the answer key, and why a person still reviews every draft.
+
+## AI Use Disclosure
+I used Claude Code and Sonnet and Opus throughout this assignment to create my tools and shape my responses. I have reviewed all AI content for accuracy. 
+
